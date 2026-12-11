@@ -13,6 +13,7 @@ import {
   Sparkles,
   FileText,
   Plus,
+  GripVertical,
 } from 'lucide-react';
 import type { MergePageItem, PdfFileItem } from '../../types/pdf';
 import { renderPdfPages } from '../../utils/pdfRenderer';
@@ -32,12 +33,29 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ autoLoadSample }) =>
   const [isMerging, setIsMerging] = useState(false);
   const [zoomPage, setZoomPage] = useState<MergePageItem | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   React.useEffect(() => {
     if (autoLoadSample && pages.length === 0) {
       handleLoadSamples();
     }
   }, [autoLoadSample]);
+
+  // Smooth auto-scroll when dragging a page near top/bottom of viewport in large documents
+  React.useEffect(() => {
+    if (draggedIndex === null) return;
+    const handleWindowDragOver = (e: DragEvent) => {
+      const edgeThreshold = 90;
+      if (e.clientY < edgeThreshold) {
+        window.scrollBy({ top: -16, behavior: 'auto' });
+      } else if (e.clientY > window.innerHeight - edgeThreshold) {
+        window.scrollBy({ top: 16, behavior: 'auto' });
+      }
+    };
+    window.addEventListener('dragover', handleWindowDragOver);
+    return () => window.removeEventListener('dragover', handleWindowDragOver);
+  }, [draggedIndex]);
 
   // Load PDF file and parse all its pages
   const addPdfFile = async (name: string, data: Uint8Array) => {
@@ -107,7 +125,7 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ autoLoadSample }) =>
     }
   };
 
-  // Move page
+  // Move page by 1 step
   const movePage = (index: number, direction: 'left' | 'right') => {
     setPages((prev) => {
       const next = [...prev];
@@ -116,6 +134,18 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ autoLoadSample }) =>
       const temp = next[index];
       next[index] = next[targetIndex];
       next[targetIndex] = temp;
+      return next;
+    });
+  };
+
+  // Drag & drop reorder from any position to any target position
+  const reorderPage = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+    setPages((prev) => {
+      if (fromIndex >= prev.length || toIndex >= prev.length) return prev;
+      const next = [...prev];
+      const [movedItem] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, movedItem);
       return next;
     });
   };
@@ -239,7 +269,7 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ autoLoadSample }) =>
         <div className="space-y-6">
           {/* Top Bar for Page Manipulation */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
                 Displaying All Pages:
               </span>
@@ -248,7 +278,7 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ autoLoadSample }) =>
               </span>
               <span className="text-xs text-slate-400">·</span>
               <span className="text-xs text-slate-500">
-                From {fileList.length} source {fileList.length === 1 ? 'file' : 'files'}
+                From {fileList.length} source {fileList.length === 1 ? 'file' : 'files'} · Drag any page card to reorder
               </span>
             </div>
 
@@ -281,29 +311,75 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ autoLoadSample }) =>
             </div>
           </div>
 
-          {/* Visual Page Grid */}
+          {/* Visual Page Grid (Drag & Drop Enabled) */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-            {pages.map((p, index) => (
+            {pages.map((p, index) => {
+              const isDragging = draggedIndex === index;
+              const isDropTarget = dragOverIndex === index && draggedIndex !== null && draggedIndex !== index;
+
+              return (
               <div
                 key={p.id}
-                className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-xs flex flex-col group hover:border-emerald-500 transition-all"
+                draggable
+                onDragStart={(e) => {
+                  setDraggedIndex(index);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(index));
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverIndex !== index) {
+                    setDragOverIndex(index);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const rawFrom = e.dataTransfer.getData('text/plain');
+                  const fromIdx = draggedIndex !== null ? draggedIndex : Number(rawFrom);
+                  if (!Number.isNaN(fromIdx) && fromIdx !== index) {
+                    reorderPage(fromIdx, index);
+                  }
+                  setDraggedIndex(null);
+                  setDragOverIndex(null);
+                }}
+                onDragEnd={() => {
+                  setDraggedIndex(null);
+                  setDragOverIndex(null);
+                }}
+                className={`relative bg-white border rounded-xl p-2.5 shadow-xs flex flex-col group transition-all cursor-grab active:cursor-grabbing ${
+                  isDragging
+                    ? 'opacity-40 scale-95 border-dashed border-emerald-500 ring-2 ring-emerald-300'
+                    : isDropTarget
+                    ? 'border-emerald-600 ring-2 ring-emerald-500 bg-emerald-50/40 scale-[1.03] shadow-md'
+                    : 'border-slate-200 hover:border-emerald-500'
+                }`}
               >
+                {/* Drop Destination Indicator Pill */}
+                {isDropTarget && (
+                  <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md z-20 whitespace-nowrap pointer-events-none">
+                    Move to #{index + 1}
+                  </div>
+                )}
+
                 {/* Page Thumbnail with Rotation */}
                 <div
                   className="relative aspect-3/4 bg-slate-100 rounded-lg overflow-hidden flex items-center justify-center mb-2 cursor-pointer"
                   onClick={() => setZoomPage(p)}
-                  title="Click to view full size"
+                  title="Drag card to move page, or click to zoom"
                 >
                   <img
                     src={p.thumbnailUrl}
                     alt={`Page ${index + 1}`}
+                    draggable={false}
                     style={{ transform: `rotate(${p.rotation}deg)` }}
-                    className="max-h-full max-w-full object-contain transition-transform duration-200 select-none shadow-xs"
+                    className="max-h-full max-w-full object-contain transition-transform duration-200 select-none shadow-xs pointer-events-none"
                   />
 
-                  {/* Page Sequence Badge */}
-                  <div className="absolute top-1.5 left-1.5 bg-slate-900/85 text-white text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md backdrop-blur-xs">
-                    #{index + 1}
+                  {/* Page Sequence & Drag Handle Badge */}
+                  <div className="absolute top-1.5 left-1.5 bg-slate-900/85 text-white text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-0.5">
+                    <GripVertical className="w-3 h-3 text-slate-300" />
+                    <span>#{index + 1}</span>
                   </div>
 
                   {/* Zoom Icon Overlay on hover */}
@@ -390,7 +466,8 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ autoLoadSample }) =>
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Merge & Download Bar */}

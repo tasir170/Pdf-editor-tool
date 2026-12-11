@@ -1,3 +1,5 @@
+import type { FontFamilyId } from '../utils/fontConfig';
+
 export type ToolTab = 'home' | 'image-to-pdf' | 'merge' | 'split' | 'edit' | 'resize';
 
 export interface UploadedImage {
@@ -103,9 +105,16 @@ export interface TextAnnotation extends BaseAnnotation {
   text: string;
   fontSize: number;
   color: string;
-  fontFamily: 'Helvetica' | 'Times' | 'Courier';
+  fontFamily: FontFamilyId;
   isBold?: boolean;
   isItalic?: boolean;
+  ascentRatio?: number;
+  descentRatio?: number;
+  originalWidth?: number;
+  originalBgColor?: string;
+  pdfLoadedFont?: string;
+  supportedChars?: string;
+  isRtl?: boolean;
 }
 
 export interface DrawAnnotation extends BaseAnnotation {

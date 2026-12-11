@@ -1,6 +1,12 @@
 import { PDFDocument, rgb, degrees, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
 import type { UploadedImage, MergePageItem, Annotation, ResizeOptions, PaperImageElement, PaperTextElement } from '../types/pdf';
+import {
+  FONT_OPTIONS,
+  getCssFontFamily,
+  hasRtlOrUrduScript,
+  isUrduOrArabicFont,
+} from './fontConfig';
 
 // Standard page sizes in Points (72 points = 1 inch)
 export const PAGE_SIZES: Record<string, [number, number]> = {
@@ -428,44 +434,131 @@ export async function applyAnnotationsToPdf(
 
     for (const ann of pageAnns) {
       if (ann.type === 'text') {
-        const rgbColor = hexToRgb(ann.color);
+        const textVal = ann.text || '';
+        if (!textVal) continue;
 
-        // Select exact font variant based on family, bold, and italic
-        let font = fontHelvetica;
-        if (ann.fontFamily === 'Times') {
-          if (ann.isBold && ann.isItalic) font = fontTimesBoldItalic;
-          else if (ann.isBold) font = fontTimesBold;
-          else if (ann.isItalic) font = fontTimesItalic;
-          else font = fontTimes;
-        } else if (ann.fontFamily === 'Courier') {
-          if (ann.isBold && ann.isItalic) font = fontCourierBoldOblique;
-          else if (ann.isBold) font = fontCourierBold;
-          else if (ann.isItalic) font = fontCourierOblique;
-          else font = fontCourier;
-        } else {
-          // Helvetica / Sans-serif
-          if (ann.isBold && ann.isItalic) font = fontHelveticaBoldOblique;
-          else if (ann.isBold) font = fontHelveticaBold;
-          else if (ann.isItalic) font = fontHelveticaOblique;
-          else font = fontHelvetica;
-        }
+        const fontSize = ann.fontSize || 14;
+        const ascentRatio = ann.ascentRatio ?? 0.82;
+        const pdfBaselineY = height - ann.y - fontSize * ascentRatio;
 
-        // In PDF coordinates: (0,0) is bottom-left, canvas is top-left
-        const pdfY = height - ann.y - ann.fontSize * 0.8;
-        // Clean text to avoid WinAnsi encoding crashes on special characters
-        const safeText = (ann.text || '')
+        const fontMeta = FONT_OPTIONS.find((f) => f.id === ann.fontFamily);
+        const normalizedForAsciiCheck = textVal
           .replace(/[\u2018\u2019]/g, "'")
           .replace(/[\u201C\u201D]/g, '"')
-          .replace(/[\u2013\u2014]/g, '-')
-          .replace(/[^\x20-\x7E\r\n\t]/g, '');
+          .replace(/[\u2013\u2014]/g, '-');
+        const hasNonAscii = /[^\x20-\x7E\r\n\t]/.test(normalizedForAsciiCheck);
 
-        page.drawText(safeText, {
-          x: Math.max(0, ann.x),
-          y: Math.max(0, pdfY),
-          size: ann.fontSize || 14,
-          font,
-          color: rgb(rgbColor.r, rgbColor.g, rgbColor.b),
-        });
+        const isRtl = Boolean(
+          ann.isRtl || hasRtlOrUrduScript(textVal) || isUrduOrArabicFont(ann.fontFamily)
+        );
+        const canUseEmbedded =
+          !isRtl &&
+          Boolean(ann.pdfLoadedFont) &&
+          (!ann.supportedChars ||
+            Array.from(textVal).every((ch) => !ch.trim() || ann.supportedChars!.includes(ch)));
+
+        // Use native PDF StandardFonts when font is standard, non-RTL, not overridden by an embedded font, AND text is WinAnsi ASCII
+        if (fontMeta?.isStandardPdf && !hasNonAscii && !canUseEmbedded && !isRtl) {
+          const rgbColor = hexToRgb(ann.color);
+          let font = fontHelvetica;
+          if (ann.fontFamily === 'Times') {
+            if (ann.isBold && ann.isItalic) font = fontTimesBoldItalic;
+            else if (ann.isBold) font = fontTimesBold;
+            else if (ann.isItalic) font = fontTimesItalic;
+            else font = fontTimes;
+          } else if (ann.fontFamily === 'Courier') {
+            if (ann.isBold && ann.isItalic) font = fontCourierBoldOblique;
+            else if (ann.isBold) font = fontCourierBold;
+            else if (ann.isItalic) font = fontCourierOblique;
+            else font = fontCourier;
+          } else {
+            if (ann.isBold && ann.isItalic) font = fontHelveticaBoldOblique;
+            else if (ann.isBold) font = fontHelveticaBold;
+            else if (ann.isItalic) font = fontHelveticaOblique;
+            else font = fontHelvetica;
+          }
+
+          page.drawText(normalizedForAsciiCheck, {
+            x: Math.max(0, ann.x),
+            y: Math.max(0, pdfBaselineY),
+            size: fontSize,
+            font,
+            color: rgb(rgbColor.r, rgbColor.g, rgbColor.b),
+          });
+        } else {
+          // Render high-DPI crisp transparent PNG for Urdu/Nastaleeq, extended/styled/embedded fonts, or Unicode text
+          try {
+            if (typeof document !== 'undefined' && 'fonts' in document) {
+              if (ann.fontFamily === 'Jameel Noori Nastaleeq') {
+                await document.fonts
+                  .load(`${fontSize * 4}px "Jameel Noori Nastaleeq"`)
+                  .catch(() => {});
+              }
+              await document.fonts.ready;
+            }
+            const supersample = 4;
+            const baseStack = getCssFontFamily(ann.fontFamily);
+            const cssFamily = canUseEmbedded ? `"${ann.pdfLoadedFont}", ${baseStack}` : baseStack;
+            const weightPrefix = !canUseEmbedded && ann.isBold ? 'bold ' : '';
+            const stylePrefix = !canUseEmbedded && ann.isItalic ? 'italic ' : '';
+            const fontSpec = `${stylePrefix}${weightPrefix}${fontSize * supersample}px ${cssFamily}`;
+
+            const measureCanvas = document.createElement('canvas');
+            const mCtx = measureCanvas.getContext('2d');
+            if (mCtx) {
+              mCtx.font = fontSpec;
+              mCtx.direction = isRtl ? 'rtl' : 'ltr';
+              const metrics = mCtx.measureText(textVal);
+              const textWidthPt = metrics.width / supersample;
+              const padXPt = Math.max(6, fontSize * 0.45);
+              const widthPt = Math.max(12, textWidthPt + padXPt * 2);
+
+              const measuredAscent =
+                Math.max(metrics.fontBoundingBoxAscent || 0, metrics.actualBoundingBoxAscent || 0) /
+                supersample;
+              const measuredDescent =
+                Math.max(metrics.fontBoundingBoxDescent || 0, metrics.actualBoundingBoxDescent || 0) /
+                supersample;
+              const ascentPt = Math.max(fontSize * (isRtl ? 1.25 : 1.12), measuredAscent) + fontSize * 0.15;
+              const descentPt = Math.max(fontSize * (isRtl ? 0.65 : 0.45), measuredDescent) + fontSize * 0.15;
+              const heightPt = ascentPt + descentPt;
+              const baselineFromTopPt = ascentPt;
+
+              measureCanvas.width = Math.ceil(widthPt * supersample);
+              measureCanvas.height = Math.ceil(heightPt * supersample);
+
+              const drawCtx = measureCanvas.getContext('2d');
+              if (drawCtx) {
+                drawCtx.font = fontSpec;
+                drawCtx.fillStyle = ann.color || '#0f172a';
+                drawCtx.direction = isRtl ? 'rtl' : 'ltr';
+                drawCtx.textAlign = isRtl ? 'right' : 'left';
+                drawCtx.textBaseline = 'alphabetic';
+                const fillXPt = isRtl ? widthPt - padXPt : padXPt;
+                drawCtx.fillText(textVal, fillXPt * supersample, baselineFromTopPt * supersample);
+
+                const dataUrl = measureCanvas.toDataURL('image/png');
+                const base64Data = dataUrl.split(',')[1];
+                const pngBytes = Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0));
+                const embeddedPng = await pdfDoc.embedPng(pngBytes);
+
+                const distBelowBaselinePt = heightPt - baselineFromTopPt;
+                const drawXPt =
+                  isRtl && ann.originalWidth != null
+                    ? Math.max(0, ann.x + ann.originalWidth - textWidthPt - padXPt)
+                    : Math.max(0, ann.x - padXPt);
+                page.drawImage(embeddedPng, {
+                  x: drawXPt,
+                  y: Math.max(0, pdfBaselineY - distBelowBaselinePt),
+                  width: widthPt,
+                  height: heightPt,
+                });
+              }
+            }
+          } catch (err) {
+            console.error('Failed to render styled text overlay:', err);
+          }
+        }
       } else if (ann.type === 'whiteout') {
         // Redaction / Whiteout box
         const pdfY = height - ann.y - ann.height;

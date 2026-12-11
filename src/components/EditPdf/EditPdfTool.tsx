@@ -33,6 +33,119 @@ import { renderSinglePageHiRes, renderPdfPages, RenderedPage, ExtractedPdfTextIt
 import { applyAnnotationsToPdf, downloadFile } from '../../utils/pdfLibOperations';
 import { SignatureModal } from '../SignatureModal';
 import { createSamplePdf } from '../../utils/sampleDocuments';
+import {
+  FONT_OPTIONS,
+  getCssFontFamily,
+  hasRtlOrUrduScript,
+  isUrduOrArabicFont,
+  type FontFamilyId,
+} from '../../utils/fontConfig';
+
+const measureTextCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+
+function canUseEmbeddedPdfFont(ann: TextAnnotation): boolean {
+  if (!ann.pdfLoadedFont) return false;
+  // Never use stripped PDF embedded glyph subsets for Arabic/Urdu script (requires full OpenType GSUB shaping)
+  if (ann.isRtl || hasRtlOrUrduScript(ann.text) || isUrduOrArabicFont(ann.fontFamily)) {
+    return false;
+  }
+  if (!ann.supportedChars) return true;
+  for (const ch of ann.text) {
+    if (ch.trim() && !ann.supportedChars.includes(ch)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getEffectiveTextStyle(ann: TextAnnotation): {
+  cssFontStack: string;
+  fontWeight: number;
+  fontStyle: 'normal' | 'italic';
+  isRtl: boolean;
+} {
+  const baseStack = getCssFontFamily(ann.fontFamily);
+  const isRtl = Boolean(ann.isRtl || hasRtlOrUrduScript(ann.text) || isUrduOrArabicFont(ann.fontFamily));
+  if (canUseEmbeddedPdfFont(ann)) {
+    // Embedded PDF font already encodes its own weight & slant; avoid synthetic double-bold/italic
+    return {
+      cssFontStack: `"${ann.pdfLoadedFont}", ${baseStack}`,
+      fontWeight: 400,
+      fontStyle: 'normal',
+      isRtl,
+    };
+  }
+  return {
+    cssFontStack: baseStack,
+    fontWeight: ann.isBold ? 700 : 400,
+    fontStyle: ann.isItalic ? 'italic' : 'normal',
+    isRtl,
+  };
+}
+
+function measureCssFontMetrics(
+  fontSizePx: number,
+  cssFontStack: string,
+  fontWeight: number,
+  fontStyle: 'normal' | 'italic',
+  isRtl = false
+): { ascentPx: number; descentPx: number; boxHeightPx: number } {
+  const fallback = {
+    ascentPx: fontSizePx * (isRtl ? 1.15 : 0.88),
+    descentPx: fontSizePx * (isRtl ? 0.6 : 0.24),
+    boxHeightPx: fontSizePx * (isRtl ? 1.75 : 1.12),
+  };
+  if (!measureTextCanvas) return fallback;
+  const ctx = measureTextCanvas.getContext('2d');
+  if (!ctx) return fallback;
+
+  ctx.font = `${fontStyle === 'italic' ? 'italic ' : ''}${fontWeight >= 700 ? 'bold ' : ''}${fontSizePx}px ${cssFontStack}`;
+  const metrics = ctx.measureText(isRtl ? 'Mgپگیے' : 'Mg');
+  const fontAscent =
+    typeof metrics.fontBoundingBoxAscent === 'number' && metrics.fontBoundingBoxAscent > 0
+      ? metrics.fontBoundingBoxAscent
+      : fallback.ascentPx;
+  const actualAscent =
+    typeof metrics.actualBoundingBoxAscent === 'number' && metrics.actualBoundingBoxAscent > 0
+      ? metrics.actualBoundingBoxAscent + 2
+      : 0;
+  const fontDescent =
+    typeof metrics.fontBoundingBoxDescent === 'number' && metrics.fontBoundingBoxDescent >= 0
+      ? metrics.fontBoundingBoxDescent
+      : fallback.descentPx;
+  const actualDescent =
+    typeof metrics.actualBoundingBoxDescent === 'number' && metrics.actualBoundingBoxDescent >= 0
+      ? metrics.actualBoundingBoxDescent + 2
+      : 0;
+
+  const ascentPx = isRtl ? Math.max(fontAscent, actualAscent) : fontAscent;
+  const descentPx = isRtl ? Math.max(fontDescent, actualDescent) : fontDescent;
+
+  return {
+    ascentPx,
+    descentPx,
+    boxHeightPx: Math.max(fontSizePx, ascentPx + descentPx),
+  };
+}
+
+function measureInputWidthPx(
+  text: string,
+  fontSizePx: number,
+  cssFontStack: string,
+  fontWeight: number,
+  fontStyle: 'normal' | 'italic'
+): number {
+  const display = text || 'Type text...';
+  if (!measureTextCanvas) {
+    return Math.max(48, display.length * fontSizePx * 0.62 + 12);
+  }
+  const ctx = measureTextCanvas.getContext('2d');
+  if (!ctx) {
+    return Math.max(48, display.length * fontSizePx * 0.62 + 12);
+  }
+  ctx.font = `${fontStyle === 'italic' ? 'italic ' : ''}${fontWeight >= 700 ? 'bold ' : ''}${fontSizePx}px ${cssFontStack}`;
+  return Math.max(36, Math.ceil(ctx.measureText(display).width + fontSizePx * 0.55));
+}
 
 interface EditPdfToolProps {
   autoLoadSample?: boolean;
@@ -56,15 +169,13 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
     extractedTextItems: ExtractedPdfTextItem[];
   } | null>(null);
 
-  const [convertedTextIds, setConvertedTextIds] = useState<Set<string>>(new Set());
-
   // Active Tool
   const [activeTool, setActiveTool] = useState<AnnotationType | 'select'>('text');
 
   // Tool settings
   const [textColor, setTextColor] = useState<string>('#0f172a');
   const [textSize, setTextSize] = useState<number>(14);
-  const [textFontFamily, setTextFontFamily] = useState<'Helvetica' | 'Times' | 'Courier'>('Helvetica');
+  const [textFontFamily, setTextFontFamily] = useState<FontFamilyId>('Helvetica');
   const [textIsBold, setTextIsBold] = useState<boolean>(false);
   const [textIsItalic, setTextIsItalic] = useState<boolean>(false);
   const [penColor, setPenColor] = useState<string>('#2563eb');
@@ -197,39 +308,58 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
   }, [pdfData, currentPageIndex, zoomScale]);
 
   // Convert existing static PDF text into an active editable & draggable writing box
-  // PRESERVES EXACT original font size, font family, bold, and italic weights!
+  // PRESERVES EXACT original font size, font family, bold, italic, ink color, background color, and baseline!
   const handleEditExistingText = (item: ExtractedPdfTextItem) => {
-    // 1. Cover original static text with matching whiteout box
+    // Guard against duplicate conversion on rapid click/pointerDown
+    const alreadyConverted = annotations.some(
+      (a) => a.pageIndex === currentPageIndex && a.id.endsWith(`-${item.id}`)
+    );
+    if (alreadyConverted) return;
+
+    const isRtl = Boolean(item.isRtl || hasRtlOrUrduScript(item.str));
+    const ascent = item.ascentRatio ?? (isRtl ? 1.05 : 0.82);
+    const descent = item.descentRatio ?? (isRtl ? 0.55 : 0.28);
+    const baselineY = item.baselineY ?? item.y + item.fontSize * ascent;
+    const coverTop = Math.max(0, baselineY - item.fontSize * Math.max(ascent, isRtl ? 1.15 : 0.94) - 1.5);
+    const coverBottom = baselineY + item.fontSize * Math.max(descent, isRtl ? 0.62 : 0.30) + 1.5;
+
+    // 1. Cover original static text (ascenders + descenders) with exact sampled background color
     const whiteoutAnn: Annotation = {
       id: `whiteout-orig-${Date.now()}-${item.id}`,
       pageIndex: currentPageIndex,
       type: 'whiteout',
       x: Math.max(0, item.x - 2),
-      y: Math.max(0, item.y - 1),
-      width: item.width + 6,
-      height: item.height + 4,
+      y: coverTop,
+      width: item.width + 5,
+      height: Math.max(item.height + 3, coverBottom - coverTop),
       strokeColor: 'transparent',
-      fillColor: '#ffffff',
+      fillColor: item.bgColor || '#ffffff',
       strokeWidth: 0,
       opacity: 1,
     };
 
-    // 2. Spawn editable writing box with identical font size, family, and style!
+    // 2. Spawn editable writing box at exact original (x, y) with identical font, size, style, & color
     const textAnn: TextAnnotation = {
       id: `text-orig-${Date.now()}-${item.id}`,
       pageIndex: currentPageIndex,
       type: 'text',
       x: item.x,
-      y: item.y,
+      y: baselineY - item.fontSize * ascent,
       text: item.str,
-      fontSize: item.fontSize, // Exact original font size in points
+      fontSize: item.fontSize,
       color: item.color || '#0f172a',
-      fontFamily: item.fontFamily || 'Helvetica', // Exact matched font family
-      isBold: !!item.isBold, // Exact bold weight
-      isItalic: !!item.isItalic, // Exact italic style
+      fontFamily: item.fontFamily || (isRtl ? 'Jameel Noori Nastaleeq' : 'Helvetica'),
+      isBold: !!item.isBold,
+      isItalic: !!item.isItalic,
+      ascentRatio: ascent,
+      descentRatio: descent,
+      originalWidth: item.width,
+      originalBgColor: item.bgColor || '#ffffff',
+      pdfLoadedFont: isRtl ? undefined : item.pdfLoadedFont,
+      supportedChars: isRtl ? undefined : item.supportedChars,
+      isRtl,
     };
 
-    setConvertedTextIds((prev) => new Set(prev).add(item.id));
     pushHistory([...annotations, whiteoutAnn, textAnn]);
     setSelectedAnnId(textAnn.id);
 
@@ -284,17 +414,22 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
     const coords = getPdfCoords(e);
 
     if (activeTool === 'text') {
+      const isRtlFont = isUrduOrArabicFont(textFontFamily);
       const newText: TextAnnotation = {
         id: `ann-${Date.now()}`,
         pageIndex: currentPageIndex,
         type: 'text',
         x: coords.x,
-        y: coords.y,
+        y: Math.max(0, coords.y - textSize * 0.6),
         text: '',
         fontSize: textSize,
         color: textColor,
         fontFamily: textFontFamily,
         isBold: textIsBold,
+        isItalic: textIsItalic,
+        ascentRatio: isRtlFont ? 1.05 : 0.82,
+        descentRatio: isRtlFont ? 0.55 : 0.28,
+        isRtl: isRtlFont,
       };
       pushHistory([...annotations, newText]);
       setSelectedAnnId(newText.id);
@@ -810,30 +945,53 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
 
           {/* Secondary Sub-toolbar for the active tool settings */}
           <div className="bg-slate-100/90 border border-slate-200 rounded-lg px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
-            {activeTool === 'select' && (
+            {(activeTool === 'select' && annotations.find((a) => a.id === selectedAnnId)?.type !== 'text') && (
               <div className="flex items-center gap-2 text-slate-700">
-                <span className="font-semibold text-blue-700">Select & Move Mode:</span>
-                <span>Click any existing text or writing to edit it, or drag it to another place.</span>
+                <span className="font-semibold text-blue-700">Select &amp; Move Mode:</span>
+                <span>Click any existing writing on the page to edit it with its original font, or drag to move.</span>
               </div>
             )}
 
-            {activeTool === 'text' && (
-              <div className="flex items-center gap-3">
-                <span className="font-semibold text-slate-700">Font:</span>
+            {(activeTool === 'text' || annotations.find((a) => a.id === selectedAnnId)?.type === 'text') && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="font-semibold text-slate-700">Font Style:</span>
                 <select
                   value={textFontFamily}
                   onChange={(e) => {
-                    const fam = e.target.value as 'Helvetica' | 'Times' | 'Courier';
+                    const fam = e.target.value as FontFamilyId;
                     setTextFontFamily(fam);
                     if (selectedAnnId) {
-                      updateAnnotation(selectedAnnId, { fontFamily: fam });
+                      const target = annotations.find((a) => a.id === selectedAnnId);
+                      const nowRtl =
+                        isUrduOrArabicFont(fam) ||
+                        (target?.type === 'text' && hasRtlOrUrduScript(target.text));
+                      updateAnnotation(selectedAnnId, {
+                        fontFamily: fam,
+                        pdfLoadedFont: undefined,
+                        isRtl: nowRtl,
+                      });
                     }
                   }}
-                  className="bg-white border border-slate-200 rounded px-2 py-1 text-xs font-medium text-slate-800"
+                  style={{ fontFamily: getCssFontFamily(textFontFamily) }}
+                  className="bg-white border border-slate-200 rounded-md px-2.5 py-1 text-xs font-medium text-slate-800 max-w-[230px]"
                 >
-                  <option value="Helvetica">Helvetica (Sans)</option>
-                  <option value="Times">Times New Roman (Serif)</option>
-                  <option value="Courier">Courier (Mono)</option>
+                  {(
+                    [
+                      'Urdu & Arabic',
+                      'Sans-Serif',
+                      'Serif',
+                      'Monospace',
+                      'Display & Handwriting',
+                    ] as const
+                  ).map((cat) => (
+                    <optgroup key={cat} label={cat}>
+                      {FONT_OPTIONS.filter((f) => f.category === cat).map((f) => (
+                        <option key={f.id} value={f.id} style={{ fontFamily: f.cssStack }}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
                 </select>
 
                 <select
@@ -845,14 +1003,13 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                       updateAnnotation(selectedAnnId, { fontSize: sz });
                     }
                   }}
-                  className="bg-white border border-slate-200 rounded px-2 py-1 text-xs font-medium text-slate-800"
+                  className="bg-white border border-slate-200 rounded-md px-2 py-1 text-xs font-medium text-slate-800"
                 >
-                  {/* Dynamic list including detected font size */}
-                  {Array.from(new Set([8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 48, textSize]))
+                  {Array.from(new Set([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 48, 60, 72, textSize]))
                     .sort((a, b) => a - b)
                     .map((s) => (
                       <option key={s} value={s}>
-                        {s} pt {s === textSize && ![10, 12, 14, 16, 18].includes(s) ? '(current)' : ''}
+                        {s} pt
                       </option>
                     ))}
                 </select>
@@ -864,7 +1021,7 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                     const next = !textIsBold;
                     setTextIsBold(next);
                     if (selectedAnnId) {
-                      updateAnnotation(selectedAnnId, { isBold: next });
+                      updateAnnotation(selectedAnnId, { isBold: next, pdfLoadedFont: undefined });
                     }
                   }}
                   className={`px-2 py-0.5 rounded font-bold border transition-colors ${
@@ -882,7 +1039,7 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                     const next = !textIsItalic;
                     setTextIsItalic(next);
                     if (selectedAnnId) {
-                      updateAnnotation(selectedAnnId, { isItalic: next });
+                      updateAnnotation(selectedAnnId, { isItalic: next, pdfLoadedFont: undefined });
                     }
                   }}
                   className={`px-2.5 py-0.5 rounded italic font-serif border transition-colors ${
@@ -893,8 +1050,9 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                   I
                 </button>
 
+                {/* Color Swatches + Custom Color Picker */}
                 <div className="flex items-center gap-1">
-                  {['#0f172a', '#2563eb', '#dc2626', '#16a34a'].map((c) => (
+                  {['#0f172a', '#ffffff', '#2563eb', '#dc2626', '#16a34a', '#475569'].map((c) => (
                     <button
                       key={c}
                       type="button"
@@ -904,15 +1062,33 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                           updateAnnotation(selectedAnnId, { color: c });
                         }
                       }}
-                      className={`w-5 h-5 rounded-full border ${
-                        textColor === c ? 'ring-2 ring-blue-500 scale-110' : ''
+                      className={`w-5 h-5 rounded-full border border-slate-300 ${
+                        textColor.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-blue-500 scale-110' : ''
                       }`}
                       style={{ backgroundColor: c }}
                       title={`Color ${c}`}
                     />
                   ))}
+                  <label
+                    className="relative w-5 h-5 rounded-full border border-slate-300 overflow-hidden cursor-pointer ml-0.5"
+                    title="Pick any text color"
+                    style={{ backgroundColor: textColor }}
+                  >
+                    <input
+                      type="color"
+                      value={textColor}
+                      onChange={(e) => {
+                        const c = e.target.value;
+                        setTextColor(c);
+                        if (selectedAnnId) {
+                          updateAnnotation(selectedAnnId, { color: c });
+                        }
+                      }}
+                      className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                    />
+                  </label>
                 </div>
-                <span className="text-slate-500">· Click any text to edit · Exact font size &amp; style are preserved</span>
+                <span className="text-slate-500 hidden xl:inline">· Click existing text to edit (font &amp; color auto-matched)</span>
               </div>
             )}
 
@@ -1065,14 +1241,14 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
           </div>
 
           {/* Interactive Document Workspace */}
-          <div className="bg-slate-200/80 rounded-xl p-6 min-h-[600px] flex items-center justify-center overflow-auto">
+          <div className="bg-slate-200/80 rounded-xl p-6 min-h-[600px] flex overflow-auto">
             {pageRender ? (
               <div
                 ref={canvasContainerRef}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
-                className="relative bg-white shadow-2xl rounded-xs select-none touch-none overflow-hidden"
+                className="relative bg-white shadow-2xl rounded-xs select-none touch-none overflow-hidden m-auto shrink-0"
                 style={{
                   width: `${pageRender.unscaledWidth * zoomScale}px`,
                   height: `${pageRender.unscaledHeight * zoomScale}px`,
@@ -1092,7 +1268,7 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                 <img
                   src={pageRender.dataUrl}
                   alt={`Page ${currentPageIndex + 1}`}
-                  className="absolute inset-0 w-full h-full pointer-events-none object-contain"
+                  className="absolute inset-0 w-full h-full pointer-events-none block"
                 />
 
                 {/* SVG Overlay for Vector Strokes and Shapes */}
@@ -1213,8 +1389,12 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
 
                 {/* Existing PDF Text Items: Click to Edit and Drag */}
                 {pageRender?.extractedTextItems?.map((item) => {
-                  if (convertedTextIds.has(item.id)) return null;
+                  const isConverted = annotations.some(
+                    (a) => a.pageIndex === currentPageIndex && a.id.endsWith(`-${item.id}`)
+                  );
+                  if (isConverted) return null;
                   const scale = zoomScale;
+                  const textToolActive = activeTool === 'text' || activeTool === 'select';
                   return (
                     <div
                       key={item.id}
@@ -1226,18 +1406,22 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                         height: `${item.height * scale}px`,
                       }}
                       onPointerDown={(e) => {
-                        e.stopPropagation();
-                        handleEditExistingText(item);
+                        if (textToolActive) e.stopPropagation();
                       }}
                       onClick={(e) => {
+                        if (!textToolActive) return;
                         e.stopPropagation();
                         handleEditExistingText(item);
                       }}
-                      className="absolute cursor-pointer border border-transparent hover:border-blue-500 hover:bg-blue-100/35 rounded-xs transition-colors group z-10"
-                      title="Click on this writing to edit or drag it"
+                      className={`absolute rounded-xs transition-colors group z-10 ${
+                        textToolActive
+                          ? 'cursor-text border border-transparent hover:border-blue-500/80 hover:bg-blue-400/15 pointer-events-auto'
+                          : 'pointer-events-none'
+                      }`}
+                      title={`${item.fontFamily} · ${item.fontSize}pt${item.isBold ? ' Bold' : ''}${item.isItalic ? ' Italic' : ''} — Click to edit`}
                     >
-                      <div className="hidden group-hover:flex items-center gap-1 absolute -top-5 left-0 whitespace-nowrap bg-blue-600 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded shadow-xs z-30 pointer-events-none">
-                        <span>Click to Edit Writing</span>
+                      <div className="hidden group-hover:flex items-center gap-1 absolute -top-5 left-0 whitespace-nowrap bg-slate-900/90 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded shadow-xs z-30 pointer-events-none">
+                        <span>Edit ({item.fontFamily}, {item.fontSize}pt{item.isBold ? ' B' : ''}{item.isItalic ? ' I' : ''})</span>
                       </div>
                     </div>
                   );
@@ -1249,79 +1433,118 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                   const isSelected = selectedAnnId === ann.id;
 
                   if (ann.type === 'text') {
+                    const fontSizePx = ann.fontSize * scale;
+                    const { cssFontStack, fontWeight, fontStyle, isRtl } = getEffectiveTextStyle(ann);
+                    const metrics = measureCssFontMetrics(fontSizePx, cssFontStack, fontWeight, fontStyle, isRtl);
+                    const baselinePdfY = ann.y + ann.fontSize * (ann.ascentRatio ?? (isRtl ? 1.05 : 0.82));
+                    const inputTopPx = baselinePdfY * scale - metrics.ascentPx;
+                    const inputWidthPx = measureInputWidthPx(
+                      ann.text,
+                      fontSizePx,
+                      cssFontStack,
+                      fontWeight,
+                      fontStyle
+                    );
+                    // Anchor existing RTL Urdu writing on its original right edge so additions expand naturally leftward
+                    const inputLeftPx =
+                      isRtl && ann.originalWidth != null
+                        ? Math.max(0, (ann.x + ann.originalWidth) * scale - inputWidthPx)
+                        : ann.x * scale;
+
                     return (
                       <div
                         key={ann.id}
                         style={{
                           position: 'absolute',
-                          left: `${ann.x * scale}px`,
-                          top: `${ann.y * scale}px`,
+                          left: `${inputLeftPx}px`,
+                          top: `${inputTopPx}px`,
                         }}
-                        onPointerDown={(e) => {
-                          // Allow dragging from the container border or drag handle
-                          if ((e.target as HTMLElement).tagName !== 'INPUT') {
-                            handleAnnPointerDown(ann.id, e);
-                          }
-                        }}
-                        className={`group transition-shadow flex items-center bg-white/90 hover:bg-white border rounded px-1.5 py-0.5 shadow-xs z-20 ${
-                          isSelected ? 'ring-2 ring-blue-500 border-blue-500 bg-white' : 'border-slate-300 hover:border-blue-400'
-                        }`}
+                        className={`group z-20 ${isSelected ? 'z-30' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedAnnId(ann.id);
                         }}
                       >
-                        {/* Drag Handle */}
+                        {/* Floating Handle Bar ABOVE text so the writing never shifts right or down */}
                         <div
-                          onPointerDown={(e) => handleAnnPointerDown(ann.id, e)}
-                          className="cursor-move hover:text-blue-600 pr-1 select-none flex items-center text-slate-400 hover:text-slate-700"
-                          title="Click and drag writing to another place"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className={`absolute -top-6 ${
+                            isRtl ? 'right-0' : 'left-0'
+                          } items-center gap-1 bg-slate-900/95 text-white rounded px-1.5 py-0.5 text-[10px] shadow-md whitespace-nowrap z-40 ${
+                            isSelected ? 'flex' : 'hidden group-hover:flex'
+                          }`}
                         >
-                          <GripVertical className="w-3.5 h-3.5" />
+                          <div
+                            onPointerDown={(e) => handleAnnPointerDown(ann.id, e)}
+                            className="cursor-move flex items-center gap-0.5 text-slate-200 hover:text-white pr-1"
+                            title="Drag to move writing"
+                          >
+                            <GripVertical className="w-3 h-3" />
+                            <span>Move</span>
+                          </div>
+                          <span className="text-slate-400 border-l border-slate-700 pl-1 font-mono text-[9px]">
+                            {ann.fontFamily} {ann.fontSize}pt
+                          </span>
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteAnnotation(ann.id);
+                            }}
+                            className="text-red-300 hover:text-red-100 pl-1 border-l border-slate-700"
+                            title="Delete writing"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
                         </div>
 
-                        {/* Editable Writing Input */}
+                        {/* Zero-offset WYSIWYG Editable Writing Input aligned to exact PDF baseline */}
                         <input
                           type="text"
+                          dir={isRtl ? 'rtl' : 'ltr'}
                           value={ann.text}
                           autoFocus={isSelected}
-                          placeholder="Type text..."
+                          placeholder={isRtl ? 'یہاں لکھیں...' : 'Type text...'}
                           onPointerDown={(e) => e.stopPropagation()}
                           onMouseDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedAnnId(ann.id);
                           }}
-                          onChange={(e) => updateAnnotation(ann.id, { text: e.target.value })}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const typedRtl = hasRtlOrUrduScript(val);
+                            const nowRtl = typedRtl || isUrduOrArabicFont(ann.fontFamily);
+                            const shouldAutoSwitchUrdu =
+                              typedRtl && !isUrduOrArabicFont(ann.fontFamily) && !hasRtlOrUrduScript(ann.text);
+                            updateAnnotation(ann.id, {
+                              text: val,
+                              isRtl: nowRtl,
+                              ...(shouldAutoSwitchUrdu
+                                ? { fontFamily: 'Jameel Noori Nastaleeq', pdfLoadedFont: undefined }
+                                : {}),
+                            });
+                          }}
                           style={{
-                            fontSize: `${ann.fontSize * scale}px`,
+                            fontSize: `${fontSizePx}px`,
+                            lineHeight: `${metrics.boxHeightPx}px`,
+                            height: `${metrics.boxHeightPx}px`,
                             color: ann.color,
-                            fontWeight: ann.isBold ? 'bold' : 'normal',
-                            fontStyle: ann.isItalic ? 'italic' : 'normal',
-                            fontFamily:
-                              ann.fontFamily === 'Times'
-                                ? 'Times New Roman, Times, Georgia, serif'
-                                : ann.fontFamily === 'Courier'
-                                ? 'Courier New, Courier, monospace'
-                                : 'Helvetica, Arial, sans-serif',
-                            width: `${Math.max(60, (ann.text.length + 1) * ann.fontSize * scale * 0.65)}px`,
+                            fontWeight,
+                            fontStyle,
+                            fontFamily: cssFontStack,
+                            width: `${inputWidthPx}px`,
+                            textAlign: isRtl ? 'right' : 'left',
+                            padding: 0,
+                            margin: 0,
                           }}
-                          className="bg-transparent focus:outline-hidden px-0.5 cursor-text text-slate-900 select-text"
+                          className={`block bg-transparent border-0 focus:outline-hidden cursor-text select-text rounded-xs ${
+                            isSelected
+                              ? 'ring-1 ring-blue-500/80 bg-blue-500/5'
+                              : 'hover:ring-1 hover:ring-blue-400/50'
+                          }`}
                         />
-
-                        {/* Delete button */}
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteAnnotation(ann.id);
-                          }}
-                          className="w-4 h-4 text-slate-400 hover:text-red-600 transition-colors ml-1"
-                          title="Delete writing"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
                       </div>
                     );
                   }
@@ -1412,7 +1635,7 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ autoLoadSample }) => {
                 })}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-500">
+              <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-500 m-auto">
                 <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
                 <span className="text-xs font-medium">Rendering PDF page in high resolution...</span>
               </div>
