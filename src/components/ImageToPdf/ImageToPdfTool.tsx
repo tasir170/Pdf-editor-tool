@@ -83,11 +83,22 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
   const [isConverting, setIsConverting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Interaction tracking for dragging & 4-corner resizing
+  // Interaction tracking for dragging & 8-handle resizing (4 corners proportional + 4 edges per-side)
   const paperRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     activeId: string | null;
-    type: 'move-img' | 'resize-nw' | 'resize-ne' | 'resize-se' | 'resize-sw' | 'move-txt' | null;
+    type:
+      | 'move-img'
+      | 'resize-nw'
+      | 'resize-ne'
+      | 'resize-se'
+      | 'resize-sw'
+      | 'resize-n'
+      | 'resize-e'
+      | 'resize-s'
+      | 'resize-w'
+      | 'move-txt'
+      | null;
     startX: number;
     startY: number;
     elemStartX: number;
@@ -119,7 +130,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
     }
   }, [autoLoadSample]);
 
-  // Window pointer event listeners for dragging and 4-corner resizing
+  // Window pointer event listeners for dragging, 4-corner proportional resizing, and 4-edge single-side resizing
   useEffect(() => {
     const handlePointerMove = (e: PointerEvent) => {
       const drag = dragRef.current;
@@ -136,6 +147,46 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
             const newX = Math.max(0, Math.min(pageWidth - item.width, drag.elemStartX + deltaX));
             const newY = Math.max(0, Math.min(pageHeight - item.height, drag.elemStartY + deltaY));
             return { ...item, x: Math.round(newX), y: Math.round(newY) };
+          })
+        );
+      } else if (drag.type === 'resize-e') {
+        // Right Edge Resize (changes width only)
+        setSheetImages((prev) =>
+          prev.map((item) => {
+            if (item.id !== drag.activeId) return item;
+            const newW = Math.max(30, Math.min(pageWidth - drag.elemStartX, drag.elemStartW + deltaX));
+            return { ...item, width: Math.round(newW) };
+          })
+        );
+      } else if (drag.type === 'resize-w') {
+        // Left Edge Resize (changes left edge & width only)
+        setSheetImages((prev) =>
+          prev.map((item) => {
+            if (item.id !== drag.activeId) return item;
+            const rightEdge = drag.elemStartX + drag.elemStartW;
+            const newX = Math.max(0, Math.min(rightEdge - 30, drag.elemStartX + deltaX));
+            const newW = rightEdge - newX;
+            return { ...item, x: Math.round(newX), width: Math.round(newW) };
+          })
+        );
+      } else if (drag.type === 'resize-s') {
+        // Bottom Edge Resize (changes height only)
+        setSheetImages((prev) =>
+          prev.map((item) => {
+            if (item.id !== drag.activeId) return item;
+            const newH = Math.max(30, Math.min(pageHeight - drag.elemStartY, drag.elemStartH + deltaY));
+            return { ...item, height: Math.round(newH) };
+          })
+        );
+      } else if (drag.type === 'resize-n') {
+        // Top Edge Resize (changes top edge & height only)
+        setSheetImages((prev) =>
+          prev.map((item) => {
+            if (item.id !== drag.activeId) return item;
+            const bottomEdge = drag.elemStartY + drag.elemStartH;
+            const newY = Math.max(0, Math.min(bottomEdge - 30, drag.elemStartY + deltaY));
+            const newH = bottomEdge - newY;
+            return { ...item, y: Math.round(newY), height: Math.round(newH) };
           })
         );
       } else if (drag.type === 'resize-se') {
@@ -394,64 +445,11 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
       rotation: 0,
     };
 
-    const defaultTexts: PaperTextElement[] = [
-      {
-        id: 'txt-title',
-        text: 'NATIONAL IDENTITY CARD (CNIC) / PASSPORT COPY',
-        x: centerX,
-        y: 45,
-        fontSize: 14,
-        color: '#0f172a',
-        isBold: true,
-        backgroundColor: 'none',
-      },
-      {
-        id: 'txt-front-label',
-        text: 'CNIC - FRONT SIDE (PHOTO & IDENTITY DETAILS)',
-        x: centerX,
-        y: 75,
-        fontSize: 11,
-        color: '#0369a1',
-        isBold: true,
-        backgroundColor: 'none',
-      },
-      {
-        id: 'txt-back-label',
-        text: 'CNIC - BACK SIDE (ADDRESS & VERIFICATION)',
-        x: centerX,
-        y: 420,
-        fontSize: 11,
-        color: '#15803d',
-        isBold: true,
-        backgroundColor: 'none',
-      },
-      {
-        id: 'txt-stamp-demo',
-        text: 'ATTESTED & VERIFIED',
-        x: centerX + 180,
-        y: 280,
-        fontSize: 13,
-        color: '#dc2626',
-        isBold: true,
-        backgroundColor: 'stamp',
-      },
-      {
-        id: 'txt-footer-note',
-        text: 'Attested document copy for official verification and record.',
-        x: centerX,
-        y: 700,
-        fontSize: 10,
-        color: '#64748b',
-        isBold: false,
-        backgroundColor: 'none',
-      },
-    ];
-
     setSheetImages([paperFront, paperBack]);
-    setSheetTexts(defaultTexts);
+    setSheetTexts([]);
     setMode('sheet');
     setSelectedElementId('paper-cnic-front');
-    setSuccessMessage('Loaded Pakistani CNIC Front & Back sample card on 1 A4 page with stamp!');
+    setSuccessMessage('Loaded CNIC Front & Back sample cards on 1 A4 page!');
     setTimeout(() => setSuccessMessage(null), 4000);
   };
 
@@ -482,11 +480,11 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
     );
   };
 
-  // Add text label
+  // Add text label (empty string by default so user can type immediately without deleting preset text)
   const handleAddText = (customText?: string, preset?: Partial<PaperTextElement>) => {
     const newText: PaperTextElement = {
       id: `txt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      text: customText || 'Double click to edit label',
+      text: customText ?? '',
       x: Math.round(pageWidth / 2 - 100),
       y: 60,
       fontSize: 12,
@@ -499,24 +497,24 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
     setSelectedElementId(newText.id);
   };
 
-  // Add text label directly on top of selected image
+  // Add clean blank text directly on top of selected image
   const handleAddTextOnCard = (img: PaperImageElement) => {
     const newText: PaperTextElement = {
       id: `txt-card-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      text: 'ATTESTED COPY',
+      text: '',
       x: Math.round(img.x + 20),
-      y: Math.round(img.y + img.height - 45),
+      y: Math.round(img.y + Math.max(12, img.height / 2 - 12)),
       fontSize: 12,
-      color: '#dc2626',
+      color: '#0f172a',
       isBold: true,
-      backgroundColor: 'stamp',
+      backgroundColor: 'none',
     };
     setSheetTexts((prev) => [...prev, newText]);
     setSelectedElementId(newText.id);
   };
 
-  // Open Write on Image modal
-  const handleOpenWriteOnImage = (imageOrId: UploadedImage | string) => {
+  // Open Write on Image or Crop modal
+  const handleOpenImageModal = (imageOrId: UploadedImage | string, tab: 'write' | 'crop' = 'write') => {
     let targetImg: UploadedImage | undefined;
     if (typeof imageOrId === 'string') {
       targetImg = images.find((i) => i.id === imageOrId);
@@ -546,7 +544,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
 
     if (targetImg) {
       setEditingImage(targetImg);
-      setModalInitialTab('write');
+      setModalInitialTab(tab);
     }
   };
 
@@ -606,7 +604,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
     setSheetImages((prev) => prev.filter((p) => p.imageId !== id));
   };
 
-  // Crop saved
+  // Crop / write-on-image saved
   const handleSaveCrop = (updated: {
     processedDataUrl: string;
     rotation: number;
@@ -614,16 +612,43 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
     contrast: number;
     grayscale: boolean;
     crop?: { x: number; y: number; width: number; height: number };
+    croppedWidth?: number;
+    croppedHeight?: number;
   }) => {
     if (!editingImage) return;
     setImages((prev) =>
-      prev.map((img) => (img.id === editingImage.id ? { ...img, ...updated } : img))
-    );
-    // Also update in sheet
-    setSheetImages((prev) =>
-      prev.map((p) =>
-        p.imageId === editingImage.id ? { ...p, dataUrl: updated.processedDataUrl } : p
+      prev.map((img) =>
+        img.id === editingImage.id
+          ? {
+              ...img,
+              ...updated,
+              width: updated.croppedWidth || img.width,
+              height: updated.croppedHeight || img.height,
+            }
+          : img
       )
+    );
+    // Also update in sheet and keep proportions faithful to the newly cropped dimensions
+    setSheetImages((prev) =>
+      prev.map((p) => {
+        if (p.imageId !== editingImage.id) return p;
+        let nextW = p.width;
+        let nextH = p.height;
+        if (updated.croppedWidth && updated.croppedHeight && updated.croppedWidth > 0) {
+          const newRatio = updated.croppedWidth / updated.croppedHeight;
+          nextH = Math.max(30, Math.round(nextW / newRatio));
+          if (p.y + nextH > pageHeight) {
+            nextH = Math.max(30, pageHeight - p.y);
+            nextW = Math.max(30, Math.round(nextH * newRatio));
+          }
+        }
+        return {
+          ...p,
+          dataUrl: updated.processedDataUrl,
+          width: nextW,
+          height: nextH,
+        };
+      })
     );
   };
 
@@ -933,7 +958,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
             <div className="text-xs text-slate-600 mb-3 flex items-center gap-2 bg-white/80 backdrop-blur-xs px-3.5 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
               <Move className="w-3.5 h-3.5 text-blue-600" />
               <span>
-                <strong>Free-form One Page Canvas:</strong> Drag images anywhere on the page, grab <strong>any of the 4 corner handles</strong> to freely resize, or click <strong>"✍️ Write on Image"</strong> to stamp or write on it!
+                <strong>Free-form One Page Canvas:</strong> Drag images anywhere, use <strong>4 corners</strong> to scale proportionally, <strong>4 side handles</strong> to resize any side, or click <strong>Crop</strong> to trim.
               </span>
             </div>
 
@@ -985,7 +1010,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                     input.onchange = (ev: any) => handleFiles(ev.target.files);
                     input.click();
                   }}
-                  className="absolute inset-10 border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl flex flex-col items-center justify-center p-8 text-center cursor-pointer bg-slate-50/60 hover:bg-blue-50/25 transition-all group"
+                  className="absolute inset-10 z-20 border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl flex flex-col items-center justify-center p-8 text-center cursor-pointer bg-slate-50 hover:bg-blue-50/40 transition-all group"
                 >
                   <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mb-3 group-hover:scale-110 transition-transform shadow-xs">
                     <Upload className="w-8 h-8" />
@@ -1060,23 +1085,34 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                       style={{
                         transform: `rotate(${img.rotation}deg)`,
                       }}
-                      className="w-full h-full object-contain pointer-events-none bg-white/40"
+                      className="w-full h-full object-fill pointer-events-none bg-white/40"
                     />
 
                     {/* Active Element Top Toolbar */}
                     {isSelected && (
                       <div
                         onPointerDown={(e) => e.stopPropagation()}
-                        className="absolute -top-11 left-0 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xs text-white px-2.5 py-1 rounded-lg text-[11px] shadow-xl pointer-events-auto z-40"
+                        className="absolute -top-11 left-0 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xs text-white px-2.5 py-1 rounded-lg text-[11px] shadow-xl pointer-events-auto z-40 whitespace-nowrap"
                       >
-                        <span className="font-semibold text-slate-200 max-w-[100px] truncate mr-1">
+                        <span className="font-semibold text-slate-200 max-w-[90px] truncate mr-1">
                           {img.name}
                         </span>
+
+                        {/* Crop & Filter Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenImageModal(img.imageId, 'crop')}
+                          className="flex items-center gap-1 px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-semibold transition-colors"
+                          title="Crop edges, rotate, or adjust brightness/contrast"
+                        >
+                          <Crop className="w-3 h-3" />
+                          <span>Crop</span>
+                        </button>
 
                         {/* Dedicated Write on this Image button */}
                         <button
                           type="button"
-                          onClick={() => handleOpenWriteOnImage(img.imageId)}
+                          onClick={() => handleOpenImageModal(img.imageId, 'write')}
                           className="flex items-center gap-1 px-2 py-0.5 bg-blue-600 hover:bg-blue-500 text-white rounded font-semibold transition-colors"
                           title="Open editor to write text or stamps directly on this image"
                         >
@@ -1084,15 +1120,15 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                           <span>Write on Image</span>
                         </button>
 
-                        {/* Add quick text label directly over this card */}
+                        {/* Add quick blank text label directly over this card */}
                         <button
                           type="button"
                           onClick={() => handleAddTextOnCard(img)}
                           className="flex items-center gap-1 px-1.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded transition-colors"
-                          title="Stamp text label on top of this card on the paper"
+                          title="Add text box on top of this image"
                         >
                           <Type className="w-3 h-3" />
-                          <span>+ Card Text</span>
+                          <span>+ Text</span>
                         </button>
 
                         <div className="w-px h-3.5 bg-slate-700 mx-0.5" />
@@ -1155,7 +1191,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                       </div>
                     )}
 
-                    {/* 4 Corner Resize Handles (NW, NE, SW, SE) */}
+                    {/* 4 Corner Handles (proportional) + 4 Side Edge Handles (single-side resize) */}
                     {isSelected && (
                       <>
                         {/* Top-Left Corner Handle */}
@@ -1175,7 +1211,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                             };
                           }}
                           className="absolute -top-2.5 -left-2.5 w-5 h-5 bg-blue-600 rounded-full border-2 border-white cursor-nwse-resize shadow-md flex items-center justify-center hover:scale-125 transition-transform z-30"
-                          title="Drag corner to resize"
+                          title="Drag corner to resize proportionally"
                         >
                           <div className="w-1.5 h-1.5 bg-white rounded-full" />
                         </div>
@@ -1197,7 +1233,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                             };
                           }}
                           className="absolute -top-2.5 -right-2.5 w-5 h-5 bg-blue-600 rounded-full border-2 border-white cursor-nesw-resize shadow-md flex items-center justify-center hover:scale-125 transition-transform z-30"
-                          title="Drag corner to resize"
+                          title="Drag corner to resize proportionally"
                         >
                           <div className="w-1.5 h-1.5 bg-white rounded-full" />
                         </div>
@@ -1219,7 +1255,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                             };
                           }}
                           className="absolute -bottom-2.5 -left-2.5 w-5 h-5 bg-blue-600 rounded-full border-2 border-white cursor-nesw-resize shadow-md flex items-center justify-center hover:scale-125 transition-transform z-30"
-                          title="Drag corner to resize"
+                          title="Drag corner to resize proportionally"
                         >
                           <div className="w-1.5 h-1.5 bg-white rounded-full" />
                         </div>
@@ -1241,10 +1277,90 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                             };
                           }}
                           className="absolute -bottom-2.5 -right-2.5 w-5 h-5 bg-blue-600 rounded-full border-2 border-white cursor-nwse-resize shadow-md flex items-center justify-center hover:scale-125 transition-transform z-30"
-                          title="Drag corner to resize"
+                          title="Drag corner to resize proportionally"
                         >
                           <div className="w-1.5 h-1.5 bg-white rounded-full" />
                         </div>
+
+                        {/* Top Side Handle */}
+                        <div
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            dragRef.current = {
+                              activeId: img.id,
+                              type: 'resize-n',
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              elemStartX: img.x,
+                              elemStartY: img.y,
+                              elemStartW: img.width,
+                              elemStartH: img.height,
+                              aspectRatio: img.width / (img.height || 1),
+                            };
+                          }}
+                          className="absolute -top-2 left-1/2 -translate-x-1/2 w-8 h-3 bg-blue-600 rounded-full border-2 border-white cursor-ns-resize shadow-md hover:scale-115 transition-transform z-30"
+                          title="Drag top side up or down"
+                        />
+
+                        {/* Bottom Side Handle */}
+                        <div
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            dragRef.current = {
+                              activeId: img.id,
+                              type: 'resize-s',
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              elemStartX: img.x,
+                              elemStartY: img.y,
+                              elemStartW: img.width,
+                              elemStartH: img.height,
+                              aspectRatio: img.width / (img.height || 1),
+                            };
+                          }}
+                          className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-8 h-3 bg-blue-600 rounded-full border-2 border-white cursor-ns-resize shadow-md hover:scale-115 transition-transform z-30"
+                          title="Drag bottom side up or down"
+                        />
+
+                        {/* Left Side Handle */}
+                        <div
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            dragRef.current = {
+                              activeId: img.id,
+                              type: 'resize-w',
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              elemStartX: img.x,
+                              elemStartY: img.y,
+                              elemStartW: img.width,
+                              elemStartH: img.height,
+                              aspectRatio: img.width / (img.height || 1),
+                            };
+                          }}
+                          className="absolute top-1/2 -left-2 -translate-y-1/2 w-3 h-8 bg-blue-600 rounded-full border-2 border-white cursor-ew-resize shadow-md hover:scale-115 transition-transform z-30"
+                          title="Drag left side inward or outward"
+                        />
+
+                        {/* Right Side Handle */}
+                        <div
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            dragRef.current = {
+                              activeId: img.id,
+                              type: 'resize-e',
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              elemStartX: img.x,
+                              elemStartY: img.y,
+                              elemStartW: img.width,
+                              elemStartH: img.height,
+                              aspectRatio: img.width / (img.height || 1),
+                            };
+                          }}
+                          className="absolute top-1/2 -right-2 -translate-y-1/2 w-3 h-8 bg-blue-600 rounded-full border-2 border-white cursor-ew-resize shadow-md hover:scale-115 transition-transform z-30"
+                          title="Drag right side inward or outward"
+                        />
                       </>
                     )}
                   </div>
@@ -1255,7 +1371,9 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
               {sheetTexts.map((txt) => {
                 const isSelected = selectedElementId === txt.id;
 
-                let bgClasses = 'bg-transparent';
+                let bgClasses = !txt.text.trim()
+                  ? 'bg-white/85 border border-dashed border-blue-400/80 rounded-sm shadow-2xs'
+                  : 'bg-transparent';
                 if (txt.backgroundColor === 'white') {
                   bgClasses = 'bg-white/95 border border-slate-300 shadow-xs rounded-sm';
                 } else if (txt.backgroundColor === 'yellow') {
@@ -1310,6 +1428,8 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                     <input
                       type="text"
                       value={txt.text}
+                      autoFocus={isSelected}
+                      placeholder="Type text..."
                       onChange={(e) => {
                         const val = e.target.value;
                         setSheetTexts((prev) =>
@@ -1322,7 +1442,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                         color: txt.color,
                         fontWeight: txt.isBold ? 700 : 400,
                       }}
-                      className="bg-transparent border-none outline-hidden px-1.5 py-0.5 min-w-[140px] font-sans"
+                      className="bg-transparent border-none outline-hidden px-1.5 py-0.5 min-w-[140px] font-sans placeholder:text-slate-500"
                     />
 
                     {/* Text Formatting Toolbar when Selected */}
@@ -1418,21 +1538,6 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                   </div>
                 );
               })}
-
-              {/* Empty state hint on paper if zero images and texts */}
-              {sheetImages.length === 0 && sheetTexts.length === 0 && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center pointer-events-none">
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
-                    <CreditCard className="w-6 h-6" />
-                  </div>
-                  <h4 className="text-sm font-semibold text-slate-800 mb-1">
-                    Empty Paper Sheet
-                  </h4>
-                  <p className="text-xs text-slate-500 max-w-xs mb-3">
-                    Click "Load CNIC / ID Card Sample" above or "+ Add Images" to place photos, CNIC cards, or passport scans on this page.
-                  </p>
-                </div>
-              )}
             </div>
           </div>
 
@@ -1666,7 +1771,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ autoLoadSample }
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleOpenWriteOnImage(img)}
+                          onClick={() => handleOpenImageModal(img, 'write')}
                           className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200 shadow-2xs"
                           title="Write text, watermarks, or stamps directly on this image"
                         >

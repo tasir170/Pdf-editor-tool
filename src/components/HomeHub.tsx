@@ -86,7 +86,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({ onSelectTool, onOpenSample }) 
           We help with your PDF tasks
         </h1>
         <p className="text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
-          An intuitive online PDF workspace inspired by Sejda. Fast, clean, and private — all document rendering and processing happens directly in your browser.
+          An intuitive online PDF workspace. Fast, clean, and private — all document rendering and processing happens directly in your browser.
         </p>
 
         {/* Quiet unboxed trust markers */}
@@ -166,7 +166,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({ onSelectTool, onOpenSample }) 
             </div>
             <h3 className="text-lg font-bold mb-2">Browser-Native Engine</h3>
             <p className="text-xs text-slate-300 leading-relaxed mb-4">
-              Unlike cloud services that require uploading confidential files to unknown servers, Sajeda PDF runs with full client-side privacy.
+              Unlike cloud services that require uploading confidential files to unknown servers, Tasir PDF Editing Tool runs with full client-side privacy.
             </p>
             <ul className="text-xs text-slate-400 space-y-1.5">
               <li className="flex items-center gap-2">

@@ -21,10 +21,10 @@ export const Navbar: React.FC<NavbarProps> = ({
         className="flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
       >
         <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-base shadow-xs">
-          S
+          T
         </div>
         <span className="text-base font-bold tracking-tight text-slate-900 font-sans">
-          Sajeda PDF
+          Tasir PDF Editing Tool
         </span>
       </div>
 

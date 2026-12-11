@@ -31,6 +31,8 @@ interface ImageCropModalProps {
     contrast: number;
     grayscale: boolean;
     crop?: { x: number; y: number; width: number; height: number };
+    croppedWidth?: number;
+    croppedHeight?: number;
   }) => void;
 }
 
@@ -217,17 +219,17 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     activeTextDragRef.current = null;
   };
 
-  // Add custom text overlay
+  // Add custom text overlay (empty string by default so no extra unwanted text is inserted)
   const handleAddTextOverlay = (customText?: string, presetStyle?: Partial<ImageTextOverlay>) => {
     const newOverlay: ImageTextOverlay = {
       id: `overlay-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      text: customText || 'Type text here',
+      text: customText ?? '',
       xPercent: 0.15 + (textOverlays.length % 3) * 0.1,
       yPercent: 0.35 + (textOverlays.length % 4) * 0.12,
       fontSize: 22,
-      color: presetStyle?.color || '#dc2626',
+      color: presetStyle?.color || '#0f172a',
       isBold: true,
-      backgroundColor: presetStyle?.backgroundColor || 'stamp',
+      backgroundColor: presetStyle?.backgroundColor || 'none',
       ...presetStyle,
     };
     setTextOverlays((prev) => [...prev, newOverlay]);
@@ -413,6 +415,8 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         contrast,
         grayscale,
         crop: cropBox,
+        croppedWidth: cropCanvas.width,
+        croppedHeight: cropCanvas.height,
       });
       onClose();
     };
@@ -544,6 +548,28 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                     onPointerDown={(e) => handleCropPointerDown('sw', e)}
                     className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 bg-blue-500 border border-white rounded-xs cursor-nesw-resize"
                   />
+
+                  {/* Side Edge Handles (Top, Bottom, Left, Right) */}
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown('n', e)}
+                    className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-6 h-2.5 bg-blue-500 border border-white rounded-xs cursor-ns-resize"
+                    title="Crop top edge"
+                  />
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown('s', e)}
+                    className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-6 h-2.5 bg-blue-500 border border-white rounded-xs cursor-ns-resize"
+                    title="Crop bottom edge"
+                  />
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown('w', e)}
+                    className="absolute top-1/2 -left-1.5 -translate-y-1/2 w-2.5 h-6 bg-blue-500 border border-white rounded-xs cursor-ew-resize"
+                    title="Crop left edge"
+                  />
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown('e', e)}
+                    className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-2.5 h-6 bg-blue-500 border border-white rounded-xs cursor-ew-resize"
+                    title="Crop right edge"
+                  />
                 </div>
               )}
 
@@ -581,7 +607,9 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                         : 'hover:ring-1 hover:ring-blue-400 z-20'
                     }`}
                   >
-                    <span className={t.isBold ? 'font-bold' : 'font-normal'}>{t.text}</span>
+                    <span className={t.isBold ? 'font-bold' : 'font-normal'}>
+                      {t.text || <span className="opacity-50 italic">Type text...</span>}
+                    </span>
                   </div>
                 );
               })}
@@ -687,6 +715,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                       </label>
                       <input
                         type="text"
+                        autoFocus
                         value={selectedOverlay.text}
                         onChange={(e) => {
                           const val = e.target.value;

@@ -22,7 +22,7 @@ export async function createSamplePdf(type: 'contract' | 'report' | 'multipage' 
     color: rgb(0.09, 0.15, 0.28),
   });
 
-  page1.drawText('SAJEDA DIGITAL SOLUTIONS', {
+  page1.drawText('TASIR DIGITAL SOLUTIONS', {
     x: 40,
     y: p1H - 50,
     size: 18,
@@ -267,7 +267,7 @@ export async function createSamplePdf(type: 'contract' | 'report' | 'multipage' 
       color: rgb(0.1, 0.15, 0.25),
     });
 
-    page3.drawText('This extra page can be easily split, deleted, or reordered in the Sajeda workspace.', {
+    page3.drawText('This extra page can be easily split, deleted, or reordered in the Tasir PDF Editing Tool workspace.', {
       x: 40,
       y: p3H - 90,
       size: 10,
