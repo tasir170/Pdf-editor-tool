@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { ToolTab } from './types/pdf';
 import { Navbar } from './components/Navbar';
 import { HomeHub } from './components/HomeHub';
@@ -8,7 +8,6 @@ import { SplitPdfTool } from './components/SplitPdf/SplitPdfTool';
 import { EditPdfTool } from './components/EditPdf/EditPdfTool';
 import { ResizePdfTool } from './components/ResizePdf/ResizePdfTool';
 import {
-  FileText,
   Image as ImageIcon,
   Layers,
   Scissors,
@@ -18,18 +17,107 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
+const TAB_TO_PATH: Record<ToolTab, string> = {
+  home: '/',
+  'image-to-pdf': '/image-to-pdf',
+  merge: '/merge-pdf',
+  split: '/split-pdf',
+  edit: '/edit-pdf',
+  resize: '/resize-pdf',
+};
+
+const TAB_SEO: Record<ToolTab, { title: string; description: string }> = {
+  home: {
+    title: 'Tasir PDF Editing Tool – Free Online PDF, Urdu & CNIC Editor',
+    description:
+      'Edit, merge, split, resize PDFs, and place CNIC front & back images on one page. Private browser-based PDF editor with Urdu Jameel Noori Nastaleeq support.',
+  },
+  'image-to-pdf': {
+    title: 'Image to PDF & CNIC One-Page Maker – Tasir PDF Editing Tool',
+    description:
+      'Place CNIC front and back or passport images on one A4 page, drag, resize any side, crop edges, write text on images, and export to PDF privately.',
+  },
+  merge: {
+    title: 'Merge PDF Online with Drag & Drop Reorder – Tasir PDF Editing Tool',
+    description:
+      'Combine multiple PDF files and reorder pages easily with drag-and-drop, rotate, or duplicate pages directly in your browser.',
+  },
+  split: {
+    title: 'Split PDF & Extract Pages Online – Tasir PDF Editing Tool',
+    description:
+      'Split PDF documents by custom page ranges or visual page selection and download extracted PDFs or ZIP archives locally.',
+  },
+  edit: {
+    title: 'Edit PDF Online (English & Urdu Nastaleeq) – Tasir PDF Editing Tool',
+    description:
+      'Edit existing PDF text while preserving font style and size, type Urdu in Jameel Noori Nastaleeq, sign, highlight, and redact files securely.',
+  },
+  resize: {
+    title: 'Resize PDF Pages to A4, Letter & Legal – Tasir PDF Editing Tool',
+    description:
+      'Resize PDF page dimensions to A4, US Letter, Legal, A3, A5, or custom millimeter sizes with proportional scaling in your browser.',
+  },
+};
+
+function getTabFromPath(pathname: string): ToolTab {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const match = (Object.entries(TAB_TO_PATH) as [ToolTab, string][]).find(
+    ([, path]) => path === clean
+  );
+  return match ? match[0] : 'home';
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ToolTab>('home');
+  const [activeTab, setActiveTab] = useState<ToolTab>(() =>
+    typeof window !== 'undefined' ? getTabFromPath(window.location.pathname) : 'home'
+  );
   const [sampleTool, setSampleTool] = useState<ToolTab | null>(null);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setSampleTool(null);
+      setActiveTab(getTabFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    const seo = TAB_SEO[activeTab];
+    document.title = seo.title;
+
+    const currentUrl = window.location.origin + window.location.pathname;
+    const setMeta = (selector: string, content: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute('content', content);
+    };
+    setMeta('meta[name="description"]', seo.description);
+    setMeta('meta[property="og:title"]', seo.title);
+    setMeta('meta[property="og:description"]', seo.description);
+    setMeta('meta[property="og:url"]', currentUrl);
+    setMeta('meta[name="twitter:title"]', seo.title);
+    setMeta('meta[name="twitter:description"]', seo.description);
+
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.setAttribute('href', currentUrl);
+  }, [activeTab]);
+
+  const navigateToTab = (tool: ToolTab) => {
+    const targetPath = TAB_TO_PATH[tool];
+    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setActiveTab(tool);
+  };
 
   const handleOpenSample = (tool: ToolTab) => {
     setSampleTool(tool);
-    setActiveTab(tool);
+    navigateToTab(tool);
   };
 
   const handleSelectTab = (tool: ToolTab) => {
     setSampleTool(null);
-    setActiveTab(tool);
+    navigateToTab(tool);
   };
 
   const getToolTitle = (tab: ToolTab) => {

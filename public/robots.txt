@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pdf-editor-tool-jet.vercel.app/sitemap.xml

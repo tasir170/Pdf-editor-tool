@@ -192,6 +192,47 @@ export const HomeHub: React.FC<HomeHubProps> = ({ onSelectTool, onOpenSample }) 
           </div>
         </div>
       </div>
+
+      {/* Frequently Asked Questions for Users & Search Indexing */}
+      <section aria-labelledby="faq-heading" className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-xs">
+        <h2 id="faq-heading" className="text-lg font-bold text-slate-900 mb-4">
+          Frequently Asked Questions
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-600 leading-relaxed">
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              How do I put CNIC front and back or passport images on one A4 PDF page?
+            </h3>
+            <p>
+              Open <strong>Image to PDF</strong>, upload both card sides, drag them onto the A4 sheet, resize from any corner or individual edge, crop borders if needed, and download your single-page PDF.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              Does Edit PDF support Urdu writing and preserve original PDF fonts?
+            </h3>
+            <p>
+              Yes. Clicking existing PDF text detects the original font style and size automatically, and Urdu editing supports right-to-left typing with <strong>Jameel Noori Nastaleeq</strong> and Noto Nastaliq Urdu.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              Can I reorder pages by dragging when merging multiple PDFs?
+            </h3>
+            <p>
+              Yes. In <strong>Merge PDF</strong>, upload two or more PDFs and drag any page thumbnail directly into your preferred order before exporting the combined document.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              Are my CNIC scans and PDF documents uploaded to any server?
+            </h3>
+            <p>
+              No. Tasir PDF Editing Tool processes every file locally inside your browser, keeping sensitive identity cards, forms, and personal documents completely private.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };
