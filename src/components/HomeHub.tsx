@@ -83,10 +83,10 @@ export const HomeHub: React.FC<HomeHubProps> = ({ onSelectTool, onOpenSample }) 
       {/* Hero Section */}
       <div className="text-center max-w-3xl mx-auto space-y-4">
         <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900" style={{ textWrap: 'balance' }}>
-          We help with your PDF tasks
+          Free Online PDF Editor — Merge, Split, Edit &amp; Resize PDF
         </h1>
         <p className="text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
-          An intuitive online PDF workspace. Fast, clean, and private — all document rendering and processing happens directly in your browser.
+          100% free with no sign-up required — all files are processed directly in your browser and never uploaded. Edit English or Urdu Nastaleeq PDF text, place CNIC front and back on one A4 page, merge, split, and resize PDFs privately.
         </p>
 
         {/* Quiet unboxed trust markers */}
@@ -193,42 +193,74 @@ export const HomeHub: React.FC<HomeHubProps> = ({ onSelectTool, onOpenSample }) 
         </div>
       </div>
 
-      {/* Frequently Asked Questions for Users & Search Indexing */}
+      {/* Frequently Asked Questions for Users, AEO & Search Indexing */}
       <section aria-labelledby="faq-heading" className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-xs">
-        <h2 id="faq-heading" className="text-lg font-bold text-slate-900 mb-4">
+        <h2 id="faq-heading" className="text-lg font-bold text-slate-900 mb-5">
           Frequently Asked Questions
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-600 leading-relaxed">
           <div>
             <h3 className="font-semibold text-slate-900 mb-1">
-              How do I put CNIC front and back or passport images on one A4 PDF page?
+              Is this PDF editor free?
             </h3>
             <p>
-              Open <strong>Image to PDF</strong>, upload both card sides, drag them onto the A4 sheet, resize from any corner or individual edge, crop borders if needed, and download your single-page PDF.
+              Yes, Tasir PDF Editing Tool is 100% free to use with no hidden fees, watermarks, or page limits. All five tools — Image to PDF, Merge PDF, Split PDF, Edit PDF, and Resize PDF — are completely unlocked.
             </p>
           </div>
           <div>
             <h3 className="font-semibold text-slate-900 mb-1">
-              Does Edit PDF support Urdu writing and preserve original PDF fonts?
+              Are my PDF files uploaded to a server?
             </h3>
             <p>
-              Yes. Clicking existing PDF text detects the original font style and size automatically, and Urdu editing supports right-to-left typing with <strong>Jameel Noori Nastaleeq</strong> and Noto Nastaliq Urdu.
+              No, your files are never uploaded to any server. Every PDF and image is processed locally inside your web browser, so sensitive documents like CNIC scans and contracts stay completely private.
             </p>
           </div>
           <div>
             <h3 className="font-semibold text-slate-900 mb-1">
-              Can I reorder pages by dragging when merging multiple PDFs?
+              How do I put CNIC front and back on one page?
             </h3>
             <p>
-              Yes. In <strong>Merge PDF</strong>, upload two or more PDFs and drag any page thumbnail directly into your preferred order before exporting the combined document.
+              Open the Image to PDF tool, upload both the front and back photos of your CNIC, and drag them onto the single A4 sheet. You can resize from any corner or individual edge, crop borders if needed, and download your ready-to-print one-page PDF.
             </p>
           </div>
           <div>
             <h3 className="font-semibold text-slate-900 mb-1">
-              Are my CNIC scans and PDF documents uploaded to any server?
+              How do I add Urdu text to a PDF?
             </h3>
             <p>
-              No. Tasir PDF Editing Tool processes every file locally inside your browser, keeping sensitive identity cards, forms, and personal documents completely private.
+              Open the Edit PDF tool, upload your document, and select the Text tool to type in Urdu or click existing Urdu writing to edit it. The editor supports right-to-left Urdu script with Jameel Noori Nastaleeq and Noto Nastaliq Urdu fonts while preserving original font sizing.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              How do I merge PDF files online for free?
+            </h3>
+            <p>
+              Open the Merge PDF tool and select two or more PDF files from your device. Drag and drop any page thumbnail into your preferred order, rotate or remove unwanted pages, and download the combined PDF.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              How do I split a PDF and save only selected pages?
+            </h3>
+            <p>
+              Open the Split PDF tool, upload your document, and click the exact pages you want to keep or type custom page ranges such as 1-3, 5. You can then download a new PDF with only those selected pages or export individual pages as a ZIP archive.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              How do I resize a PDF to A4?
+            </h3>
+            <p>
+              Open the Resize PDF tool, upload your PDF, and choose A4 from the page size options (along with Letter, Legal, A3, A5, or custom millimeter sizes). Adjust margins or proportional scaling in the live preview and download your resized PDF.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-900 mb-1">
+              Do I need to install anything or create an account?
+            </h3>
+            <p>
+              No installation, browser extension, or account sign-up is required. Simply open any tool directly in your desktop or mobile web browser and start editing right away.
             </p>
           </div>
         </div>

@@ -86,7 +86,9 @@ export default function App() {
     const seo = TAB_SEO[activeTab];
     document.title = seo.title;
 
-    const currentUrl = window.location.origin + window.location.pathname;
+    const targetPath = TAB_TO_PATH[activeTab];
+    const currentUrl = window.location.origin + targetPath;
+
     const setMeta = (selector: string, content: string) => {
       const el = document.querySelector(selector);
       if (el) el.setAttribute('content', content);
@@ -98,8 +100,13 @@ export default function App() {
     setMeta('meta[name="twitter:title"]', seo.title);
     setMeta('meta[name="twitter:description"]', seo.description);
 
-    const canonical = document.querySelector('link[rel="canonical"]');
-    if (canonical) canonical.setAttribute('href', currentUrl);
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', currentUrl);
   }, [activeTab]);
 
   const navigateToTab = (tool: ToolTab) => {
@@ -212,20 +219,75 @@ export default function App() {
 
       {/* Footer */}
       <footer className="bg-white border-t border-slate-200 py-6 px-6 mt-auto">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-700">Tasir PDF Editing Tool</span>
-            <span aria-hidden="true">·</span>
-            <span>Client-side PDF workstation</span>
-          </div>
+        <div className="max-w-7xl mx-auto space-y-4">
+          <nav aria-label="PDF Tools" className="flex flex-wrap items-center justify-center md:justify-start gap-x-5 gap-y-2 text-xs text-slate-600 border-b border-slate-100 pb-4">
+            <a
+              href="/merge-pdf"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectTab('merge');
+              }}
+              className="hover:text-blue-600 transition-colors"
+            >
+              Merge PDF online free
+            </a>
+            <a
+              href="/split-pdf"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectTab('split');
+              }}
+              className="hover:text-blue-600 transition-colors"
+            >
+              Split PDF online
+            </a>
+            <a
+              href="/edit-pdf"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectTab('edit');
+              }}
+              className="hover:text-blue-600 transition-colors"
+            >
+              Edit PDF online with Urdu text
+            </a>
+            <a
+              href="/image-to-pdf"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectTab('image-to-pdf');
+              }}
+              className="hover:text-blue-600 transition-colors"
+            >
+              Image to PDF and CNIC one-page maker
+            </a>
+            <a
+              href="/resize-pdf"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectTab('resize');
+              }}
+              className="hover:text-blue-600 transition-colors"
+            >
+              Resize PDF to A4 online
+            </a>
+          </nav>
 
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5 text-slate-600">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Files never leave your browser</span>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>Local WebAssembly & Canvas processing</span>
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-slate-700">Tasir PDF Editing Tool</span>
+              <span aria-hidden="true">·</span>
+              <span>Client-side PDF workstation</span>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <span className="flex items-center gap-1.5 text-slate-600">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>Files never leave your browser</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Local WebAssembly &amp; Canvas processing</span>
+            </div>
           </div>
         </div>
       </footer>

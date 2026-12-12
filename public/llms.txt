@@ -1,0 +1,21 @@
+# Tasir PDF Editing Tool
+
+> Free, private, browser-based online PDF editor and document workstation. No account or installation required. All files are processed locally inside the user's web browser and are never uploaded to any server.
+
+Website: https://pdf-editor-tool-jet.vercel.app/
+
+## Core Capabilities & Privacy
+- 100% free with no watermarks, page limits, or sign-up.
+- Client-side processing via WebAssembly, PDF.js, pdf-lib, and HTML5 Canvas — sensitive files such as identity cards, passport scans, and contracts never leave the user's device.
+
+## Special Features
+- **CNIC / ID Card Front & Back on One A4 Page**: Arrange multiple images freely on a single printable A4, Letter, or Legal sheet with drag-and-drop, 4-corner proportional scaling, 4-edge single-side resizing, interactive cropping, and text overlays.
+- **Urdu Nastaleeq PDF Editing**: Full right-to-left (RTL) Urdu text editing and creation supporting Jameel Noori Nastaleeq, Noto Nastaliq Urdu, and Noto Naskh Arabic fonts, alongside English font-matching when editing existing PDF text.
+
+## Tools & URLs
+- [Home — All PDF Tools](https://pdf-editor-tool-jet.vercel.app/): Overview of all five client-side PDF tools and FAQs.
+- [Image to PDF & CNIC One-Page Maker](https://pdf-editor-tool-jet.vercel.app/image-to-pdf): Place CNIC front and back or multiple photos on one A4 PDF page, crop, resize any side, write text on images, or batch convert 1 image per page.
+- [Edit PDF (English & Urdu Nastaleeq)](https://pdf-editor-tool-jet.vercel.app/edit-pdf): Click existing PDF text to edit while preserving original font style and size, add English or Urdu Nastaleeq text, draw freehand, highlight, apply whiteout/blackout redactions, insert shapes, and sign.
+- [Merge PDF](https://pdf-editor-tool-jet.vercel.app/merge-pdf): Combine multiple PDF documents and reorder pages effortlessly with drag-and-drop thumbnails, rotate, duplicate, or delete pages.
+- [Split PDF](https://pdf-editor-tool-jet.vercel.app/split-pdf): Extract selected pages visually or split by custom page ranges into a new PDF or a ZIP archive of individual pages.
+- [Resize PDF](https://pdf-editor-tool-jet.vercel.app/resize-pdf): Resize PDF pages to A4, US Letter, US Legal, A3, A5, or custom millimeter sizes with adjustable margins and live preview.
